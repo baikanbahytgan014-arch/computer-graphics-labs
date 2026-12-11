@@ -242,9 +242,28 @@ GLuint createProgram(const std::string& vertexSource, const std::string& fragmen
 }
 
 
-GLuint loadTexture(const char* filename, GLint internalFormat)
+std::filesystem::path findAssets(const char* executable)
 {
-    const std::string path = std::string(SRS_ASSET_DIR) + "/" + filename;
+    std::filesystem::path directory = std::filesystem::absolute(executable).parent_path();
+#ifdef __linux__
+    std::error_code error;
+    const auto runningExecutable = std::filesystem::read_symlink("/proc/self/exe", error);
+    if (!error)
+        directory = runningExecutable.parent_path();
+#endif
+    // A downloaded executable can run from either CPC/build or CPC.
+    for (const auto& candidate : {directory / "assets", directory.parent_path() / "assets"})
+    {
+        if (std::filesystem::is_regular_file(candidate / "container.png")
+            && std::filesystem::is_regular_file(candidate / "container_specular.png"))
+            return candidate;
+    }
+    return SRS_ASSET_DIR;
+}
+
+GLuint loadTexture(const std::filesystem::path& filename, GLint internalFormat)
+{
+    const std::string path = filename.string();
     int imageWidth, imageHeight, channels;
     stbi_set_flip_vertically_on_load(true);
     unsigned char* pixels = stbi_load(path.c_str(), &imageWidth, &imageHeight, &channels, STBI_rgb_alpha);
@@ -367,13 +386,12 @@ struct Renderer
     TransformUniforms transform{shader};
     TransformUniforms lampTransform{lamp};
     GLint normalMatrix = glGetUniformLocation(shader, "normalMatrix");
-    GLuint textures[2] = {
-        loadTexture("container.png", GL_SRGB8_ALPHA8),
-        loadTexture("container_specular.png", GL_RGBA8)
-    };
+    GLuint textures[2];
     GLuint vao, vbo;
 
-    Renderer()
+    explicit Renderer(const std::filesystem::path& assets)
+        : textures{loadTexture(assets / "container.png", GL_SRGB8_ALPHA8),
+                   loadTexture(assets / "container_specular.png", GL_RGBA8)}
     {
         glGenVertexArrays(1, &vao);
         glGenBuffers(1, &vbo);
@@ -721,7 +739,7 @@ int main(int argc, char** argv)
             throw std::runtime_error("GLEW initialization failed.");
         glGetError();
 
-        const Renderer renderer;
+        const Renderer renderer(findAssets(argv[0]));
         if (screenshots)
             captureScreenshots(window, renderer, argv[2]);
         else if (video)
