@@ -1,0 +1,3 @@
+/mnt/c/Users/user/Desktop/computer graphics/CPC/build/release/CMakeFiles/week14_srs.dir
+/mnt/c/Users/user/Desktop/computer graphics/CPC/build/release/CMakeFiles/edit_cache.dir
+/mnt/c/Users/user/Desktop/computer graphics/CPC/build/release/CMakeFiles/rebuild_cache.dir

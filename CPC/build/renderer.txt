@@ -1,0 +1,78 @@
+struct Renderer
+{
+    GLuint shader = createProgram(litVertex, litFragment);
+    GLuint lamp = createProgram(lampVertex, lampFragment);
+    TransformUniforms transform{shader};
+    TransformUniforms lampTransform{lamp};
+    GLint normalMatrix = glGetUniformLocation(shader, "normalMatrix");
+    GLuint textures[2] = {
+        loadTexture("container.png", GL_SRGB8_ALPHA8),
+        loadTexture("container_specular.png", GL_RGBA8)
+    };
+    GLuint vao, vbo;
+
+    Renderer()
+    {
+        glGenVertexArrays(1, &vao);
+        glGenBuffers(1, &vbo);
+        glBindVertexArray(vao);
+        glBindBuffer(GL_ARRAY_BUFFER, vbo);
+        glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
+        constexpr GLsizei stride = 8 * sizeof(float);
+        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, stride, nullptr);
+        glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, stride,
+                              reinterpret_cast<void*>(3 * sizeof(float)));
+        glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, stride,
+                              reinterpret_cast<void*>(5 * sizeof(float)));
+        glEnableVertexAttribArray(0);
+        glEnableVertexAttribArray(1);
+        glEnableVertexAttribArray(2);
+
+        glEnable(GL_DEPTH_TEST);
+        glEnable(GL_CULL_FACE);
+        glUseProgram(shader);
+        glUniform1i(location("diffuseMap"), 0);
+        glUniform1i(location("specularMap"), 1);
+        glUniform3f(location("material.ambient"), 1.0f, 1.0f, 1.0f);
+        glUniform3f(location("material.diffuse"), 1.0f, 1.0f, 1.0f);
+    }
+
+    ~Renderer()
+    {
+        glDeleteVertexArrays(1, &vao);
+        glDeleteBuffers(1, &vbo);
+        glDeleteTextures(2, textures);
+        glDeleteProgram(shader);
+        glDeleteProgram(lamp);
+    }
+
+    GLint location(const char* name) const { return glGetUniformLocation(shader, name); }
+
+    void setLight(const Light& light) const
+    {
+        glUniform3fv(location("light.position"), 1, glm::value_ptr(light.position));
+        glUniform3fv(location("light.ambient"), 1, glm::value_ptr(light.ambient));
+        glUniform3fv(location("light.diffuse"), 1, glm::value_ptr(light.diffuse));
+        glUniform3fv(location("light.specular"), 1, glm::value_ptr(light.specular));
+        glUniform1f(location("light.Kc"), light.attenuation.x);
+        glUniform1f(location("light.Kl"), light.attenuation.y);
+        glUniform1f(location("light.Kq"), light.attenuation.z);
+        glUniform3fv(location("light.direction"), 1, glm::value_ptr(light.direction));
+        glUniform1f(location("light.cutOff"), std::cos(glm::radians(12.5f)));
+        glUniform1f(location("light.outerCutOff"), std::cos(glm::radians(17.5f)));
+    }
+
+    void drawCube(const glm::vec3& center, float size = 1.0f) const
+    {
+        const glm::mat4 model = glm::scale(glm::translate(glm::mat4(1.0f), center), glm::vec3(size));
+        const glm::mat3 normal = glm::transpose(glm::inverse(glm::mat3(model)));
+        glUniformMatrix3fv(normalMatrix, 1, GL_FALSE, glm::value_ptr(normal));
+        transform.draw(model);
+    }
+
+    void drawLamp(const glm::vec3& position) const
+    {
+        const glm::mat4 model = glm::translate(glm::mat4(1.0f), position);
+        lampTransform.draw(glm::scale(model, glm::vec3(0.34f)));
+    }
+
